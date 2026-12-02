@@ -857,3 +857,592 @@ main {
   height: 72px;
   margin: 0 auto 12px;
 }
+
+/* =================================
+   InnoClass UI Improvements
+================================= */
+
+/* Assignment Form */
+
+.course-detail form {
+  width: 100%;
+  max-width: 760px;
+}
+
+.course-detail form label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.course-detail form input.input,
+.course-detail form textarea.input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.course-detail form textarea.input {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.course-detail form input.input:focus,
+.course-detail form textarea.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.course-detail form input.input:hover,
+.course-detail form textarea.input:hover {
+  border-color: var(--muted);
+}
+
+.course-detail form button.btn {
+  min-width: 130px;
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+  font-weight: 600;
+  transition: transform 0.2s, filter 0.2s;
+}
+
+.course-detail form button.btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.course-detail form button.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Course Cards */
+
+#courses .course-clickable {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+  padding: 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+#courses .course-clickable:hover {
+  border-color: var(--accent);
+  background: var(--hl-soft);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.07);
+}
+
+#courses .course-clickable:active {
+  transform: translateY(-1px);
+}
+
+#courses .course-clickable:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+#courses .course-clickable .num {
+  font-size: 24px;
+}
+
+#courses .course-clickable h3 {
+  margin-bottom: 5px;
+}
+
+.course-open-hint {
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.course-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.course-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 20px;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+
+#courses .course-clickable:hover .course-arrow {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+  transform: translateX(3px);
+}
+
+/* Assignment List */
+
+.course-detail .course-list .course {
+  padding: 20px 8px;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  #courses .course-clickable {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 12px;
+    padding: 18px 14px;
+  }
+
+  .course-action {
+    grid-column: 2;
+    justify-content: space-between;
+  }
+
+  .course-arrow {
+    width: 32px;
+    height: 32px;
+  }
+
+  .course-detail form {
+    max-width: 100%;
+  }
+}
+
+/* Assignment item layout */
+.course.assignment-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.assignment-item .course-info {
+  min-width: 0;
+}
+
+.assignment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.assignment-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.assignment-delete-btn:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.assignment-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .course.assignment-item {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .assignment-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+.assignment-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.assignment-edit-btn,
+.assignment-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.assignment-edit-btn:hover,
+.assignment-cancel-btn:hover {
+  background: var(--bg);
+}
+
+.assignment-edit-btn:disabled,
+.assignment-cancel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Demo entry */
+.demo-entry {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 1200px;
+  margin: 12px auto;
+  padding: 0 24px;
+}
+
+.demo-entry-btn,
+.demo-exit-btn {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.demo-entry-btn:hover,
+.demo-exit-btn:hover {
+  background: var(--bg);
+}
+
+/* Demo page */
+.demo-page {
+  width: min(100% - 40px, 1000px);
+  margin: 30px auto 70px;
+  color: var(--ink);
+}
+
+.demo-heading,
+.demo-panel-heading,
+.demo-course-card,
+.demo-score-card,
+.demo-assignment,
+.demo-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.demo-heading {
+  margin-bottom: 24px;
+}
+
+.demo-heading h1 {
+  margin: 8px 0;
+}
+
+.demo-heading p,
+.demo-course-card p,
+.demo-score-card p,
+.demo-assignment p,
+.demo-score-row p {
+  color: var(--muted);
+  margin: 5px 0 0;
+}
+
+.demo-notice {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.demo-role-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.demo-role-switch button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.demo-role-switch button.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.demo-course-card,
+.demo-score-card,
+.demo-panel {
+  padding: 24px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.demo-course-card h2,
+.demo-score-card h2 {
+  margin: 8px 0;
+}
+
+.demo-course-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.demo-score-card h2 {
+  font-size: 36px;
+}
+
+.demo-score-card h2 small {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.demo-grade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.demo-grade strong {
+  font-size: 38px;
+}
+
+.demo-panel-heading {
+  margin-bottom: 20px;
+}
+
+.demo-panel-heading h2,
+.demo-panel h2 {
+  margin: 6px 0 0;
+}
+
+.demo-student-count {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.demo-assignment-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-assignment {
+  justify-content: flex-start;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-assignment:last-child {
+  border-bottom: 0;
+}
+
+.demo-assignment-number {
+  width: 40px;
+  flex-shrink: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.demo-assignment-info {
+  flex: 1;
+}
+
+.demo-assignment-info h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.demo-assignment-score {
+  min-width: 70px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.demo-assignment-score strong {
+  font-size: 22px;
+}
+
+.demo-assignment-score span {
+  color: var(--muted);
+}
+
+.demo-select-label {
+  display: block;
+  margin: 20px 0 8px;
+  font-weight: 600;
+}
+
+.demo-score-editor {
+  margin-top: 20px;
+}
+
+.demo-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-score-row strong {
+  font-size: 14px;
+}
+
+.demo-score-input {
+  width: 100px;
+  text-align: center;
+}
+
+.demo-total {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.demo-total div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-total span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.demo-total strong {
+  font-size: 22px;
+}
+
+.demo-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 16px;
+}
+
+.demo-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 18px;
+}
+
+.demo-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.demo-table th,
+.demo-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-table th {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .demo-page {
+    width: calc(100% - 24px);
+    margin-top: 20px;
+  }
+
+  .demo-course-card,
+  .demo-score-card {
+    align-items: flex-start;
+  }
+
+  .demo-course-meta {
+    font-size: 12px;
+  }
+
+  .demo-panel,
+  .demo-course-card,
+  .demo-score-card {
+    padding: 16px;
+  }
+
+  .demo-heading {
+    align-items: flex-start;
+  }
+
+  .demo-heading h1 {
+    font-size: 22px;
+  }
+
+  .demo-role-switch button {
+    flex: 1;
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+}
