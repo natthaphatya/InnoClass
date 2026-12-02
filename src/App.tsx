@@ -1,33 +1,215 @@
 
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { supabase } from './lib/supabaseClient'
 import './App.css'
 
-type Student = {
+type Role = 'student' | 'teacher'
+
+type AuthUser = {
+  id: string
+  email: string
   name: string
-  score: number
-  you?: boolean
+  avatarUrl: string
+  role: Role
+}
+
+type Course = {
+  id: string
+  name: string
+  description: string | null
+  teacher_id: string
+}
+
+type View = 'home' | 'login'
+
+function getInitialView(): View {
+  return window.location.hash === '#login' ? 'login' : 'home'
 }
 
 function App() {
-  const [user, setUser] = useState<string | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [courses, setCourses] = useState<Course[]>([])
   const [darkMode, setDarkMode] = useState(false)
-  const [page, setPage] = useState(0)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [remember, setRemember] = useState(false)
-  const [emailError, setEmailError] = useState('')
-  const [passwordError, setPasswordError] = useState('')
-  const [view, setView] = useState(
-    window.location.hash === '#login' ? 'login' : 'home'
-  )
+  const [view, setView] = useState<View>(getInitialView)
+  const [authError, setAuthError] = useState('')
+  const [courseError, setCourseError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [courseLoading, setCourseLoading] = useState(false)
 
-  const names = [
-    'Mia', 'Noah', 'Lena', 'Arun', 'Nina', 'Kai',
-    'Ava', 'Leo', 'Zoe', 'Ian', 'Sara', 'Theo',
-  ]
+  // โหลดข้อมูลบัญชีจาก Supabase และ Google
+  useEffect(() => {
+    let mounted = true
 
+    async function loadAccount(authUser: {
+      id: string
+      email?: string
+      user_metadata?: Record<string, unknown>
+    } | null) {
+      if (!authUser) {
+        if (mounted) {
+          setUser(null)
+          setCourses([])
+          setLoading(false)
+        }
+        return
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('display_name, role')
+        .eq('id', authUser.id)
+        .maybeSingle()
+
+      if (!mounted) return
+
+      if (error) {
+        setAuthError(`โหลดข้อมูลโปรไฟล์ไม่สำเร็จ: ${error.message}`)
+        setLoading(false)
+        return
+      }
+
+      if (!data) {
+        setAuthError('ไม่พบข้อมูลโปรไฟล์ของบัญชีนี้ในระบบ')
+        setLoading(false)
+        return
+      }
+
+      const metadata = authUser.user_metadata ?? {}
+
+      // ใช้ชื่อจาก Google ก่อนชื่อในฐานข้อมูล
+      const googleName =
+        metadata.full_name ||
+        metadata.name ||
+        metadata.display_name
+
+      // รูปโปรไฟล์จาก Google
+      const googleAvatar =
+        metadata.avatar_url ||
+        metadata.picture
+
+      const role: Role =
+        String(data.role).toLowerCase() === 'teacher'
+          ? 'teacher'
+          : 'student'
+
+      setUser({
+        id: authUser.id,
+        email: authUser.email ?? '',
+        name:
+          (typeof googleName === 'string' && googleName.trim()) ||
+          data.display_name ||
+          authUser.email?.split('@')[0] ||
+          'User',
+        avatarUrl:
+          typeof googleAvatar === 'string' ? googleAvatar : '',
+        role,
+      })
+
+      setAuthError('')
+      setLoading(false)
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void loadAccount(session?.user ?? null)
+    })
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return
+
+      if (error) {
+        setAuthError(error.message)
+        setLoading(false)
+        return
+      }
+
+      void loadAccount(data.session?.user ?? null)
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  // โหลดรายวิชาตาม Role
+  useEffect(() => {
+    let mounted = true
+
+    async function loadCourses() {
+      if (!user) {
+        setCourses([])
+        setCourseLoading(false)
+        return
+      }
+
+      setCourseLoading(true)
+      setCourseError('')
+
+      if (user.role === 'teacher') {
+        const { data, error } = await supabase
+          .from('courses')
+          .select('id, name, description, teacher_id')
+          .eq('teacher_id', user.id)
+          .order('created_at', { ascending: true })
+
+        if (!mounted) return
+
+        if (error) {
+          setCourseError(error.message)
+          setCourses([])
+        } else {
+          setCourses(data ?? [])
+        }
+      } else {
+        const { data: enrollments, error: enrollmentError } =
+          await supabase
+            .from('enrollments')
+            .select('course_id')
+            .eq('student_id', user.id)
+
+        if (!mounted) return
+
+        if (enrollmentError) {
+          setCourseError(enrollmentError.message)
+          setCourses([])
+        } else {
+          const courseIds = (enrollments ?? []).map(
+            (item) => item.course_id
+          )
+
+          if (courseIds.length === 0) {
+            setCourses([])
+          } else {
+            const { data, error } = await supabase
+              .from('courses')
+              .select('id, name, description, teacher_id')
+              .in('id', courseIds)
+
+            if (!mounted) return
+
+            if (error) {
+              setCourseError(error.message)
+              setCourses([])
+            } else {
+              setCourses(data ?? [])
+            }
+          }
+        }
+      }
+
+      if (mounted) setCourseLoading(false)
+    }
+
+    void loadCourses()
+
+    return () => {
+      mounted = false
+    }
+  }, [user?.id, user?.role])
+
+  // โหลด Theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme')
     if (savedTheme === 'dark') setDarkMode(true)
@@ -41,73 +223,82 @@ function App() {
     localStorage.setItem('theme', darkMode ? 'dark' : 'light')
   }, [darkMode])
 
+  // เปลี่ยนหน้า
   useEffect(() => {
     const handleHashChange = () => {
-      setView(window.location.hash === '#login' ? 'login' : 'home')
+      setView(getInitialView())
+      setAuthError('')
       window.scrollTo(0, 0)
     }
 
     window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
+
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange)
+    }
   }, [])
 
-  const students: Student[] = Array.from({ length: 47 }, (_, i) => ({
-    name: `${names[i % 12]} ${String.fromCharCode(65 + (i * 7) % 26)}.`,
-    score: Math.round(98 - (i * 2) % 5 - i * 1.5),
-  }))
-
-  if (user) {
-    students.push({ name: 'You', score: 81, you: true })
-  }
-
-  students.sort((a, b) => b.score - a.score)
-
-  const pageSize = 10
-  const maxPage = Math.max(0, Math.ceil(students.length / pageSize) - 1)
-  const currentPage = Math.min(page, maxPage)
-  const visibleStudents = students.slice(
-    currentPage * pageSize,
-    currentPage * pageSize + pageSize
-  )
-
-  function navigate(destination: string) {
+  function navigate(destination: View) {
     window.location.hash = destination
   }
 
-  function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setEmailError('')
-    setPasswordError('')
+  // Login ด้วย Google
+  async function handleGoogleLogin() {
+    setAuthError('')
+    setLoading(true)
 
-    const cleanEmail = email.trim()
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    })
 
-    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-      setEmailError('That email doesn’t look right. Check for an @ and a full domain.')
-    }
-
-    if (password.length < 6) {
-      setPasswordError('Your password needs at least 6 characters.')
-    }
-
-    if (
-      /^\S+@\S+\.\S+$/.test(cleanEmail) &&
-      password.length >= 6
-    ) {
-      login(cleanEmail.split('@')[0])
+    if (error) {
+      setAuthError(error.message)
+      setLoading(false)
     }
   }
 
-  function login(name: string) {
-    setUser(name)
-    setPassword('')
-    setPage(0)
-    navigate('home')
-  }
+  // Logout
+  async function logout() {
+    setLoading(true)
 
-  function logout() {
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      setAuthError(error.message)
+      setLoading(false)
+      return
+    }
+
     setUser(null)
-    setPage(0)
+    setCourses([])
+    setLoading(false)
     navigate('home')
+  }
+
+  // รูปโปรไฟล์
+  function Avatar({
+    size,
+  }: {
+    size: 'small' | 'large'
+  }) {
+    const className =
+      size === 'small' ? 'avatar' : 'account-avatar'
+
+    return user?.avatarUrl ? (
+      <img
+        className={`${className} google-avatar`}
+        src={user.avatarUrl}
+        alt="Google profile"
+        referrerPolicy="no-referrer"
+      />
+    ) : (
+      <span className={className}>
+        {user?.name.charAt(0).toUpperCase()}
+      </span>
+    )
   }
 
   return (
@@ -148,17 +339,25 @@ function App() {
           <div className="menu-wrap">
             <details className="profile-details">
               <summary className="profile">
-                <span className="avatar">
-                  {user.charAt(0).toUpperCase()}
-                </span>
-                {user} ▾
+                <Avatar size="small" />
+                <span>{user.name}</span> ▾
               </summary>
+
               <div className="menu">
                 <div className="who">
-                  <b>{user}</b>
-                  <small>Student</small>
+                  <b>{user.name}</b>
+                  <small>{user.email}</small>
+                  <small>
+                    {user.role === 'teacher' ? 'Teacher' : 'Student'}
+                  </small>
                 </div>
-                <button className="btn w" type="button" onClick={logout}>
+
+                <button
+                  className="btn w"
+                  type="button"
+                  onClick={logout}
+                  disabled={loading}
+                >
                   Log out
                 </button>
               </div>
@@ -173,219 +372,190 @@ function App() {
 
       {view === 'home' ? (
         <main id="home">
-          <section className="panel welcome">
-            <div>
-              <div className="eyebrow">For students</div>
-              <h1 id="wt">
-                {user ? `Welcome back, ${user}` : 'Welcome to InnoClass'}
-              </h1>
-              <p>
-                A place to learn. Explore courses and see where you stand
-                on the university leaderboard.
-              </p>
-            </div>
-
-            <div className="stats">
-              {user ? (
-                <>
-                  <div className="stat">
-                    <b>81<span className="stat-total">/100</span></b>
-                    <small>My score</small>
-                  </div>
-                  <div className="stat">
-                    <b>#12</b>
-                    <small>Rank</small>
-                  </div>
-                </>
-              ) : (
-                <a className="btn primary" href="#login">
-                  Log in to see your score
-                </a>
-              )}
-            </div>
-          </section>
-
-          <div className="grid">
-            <section className="panel" id="courses">
-              <div className="head">
-                <h2>My Courses</h2>
-              </div>
-
-              <div className="course">
-                <div className="num">01</div>
+          {loading ? (
+            <section className="panel loading-panel">
+              กำลังตรวจสอบบัญชี...
+            </section>
+          ) : user ? (
+            <>
+              <section className="panel welcome">
                 <div>
-                  <h3>Innovation and Creativity</h3>
-                  <div className="meta">
-                    {user ? '60% complete' : 'No prerequisites'}
+                  <div className="eyebrow">
+                    {user.role === 'teacher'
+                      ? 'Teacher Dashboard'
+                      : 'Student Dashboard'}
                   </div>
-                  {user && (
-                    <div
-                      className="bar"
-                      role="progressbar"
-                      aria-valuenow={60}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label="Course progress"
-                    >
-                      <i />
+
+                  <h1>Welcome back, {user.name}</h1>
+
+                  <p>
+                    {user.role === 'teacher'
+                      ? 'Manage your course and keep track of your students.'
+                      : 'View your courses and follow your learning progress.'}
+                  </p>
+                </div>
+
+                <div className="role-label">
+                  {user.role === 'teacher' ? 'TEACHER' : 'STUDENT'}
+                </div>
+              </section>
+
+              <div className="dashboard-grid">
+                <section className="panel" id="courses">
+                  <div className="head">
+                    <div>
+                      <div className="eyebrow">Learning</div>
+                      <h2>
+                        {user.role === 'teacher'
+                          ? 'My Courses'
+                          : 'Enrolled Courses'}
+                      </h2>
+                    </div>
+
+                    <span className="course-count">
+                      {courses.length} courses
+                    </span>
+                  </div>
+
+                  {courseLoading ? (
+                    <div className="empty-state">
+                      กำลังโหลดรายวิชา...
+                    </div>
+                  ) : courseError ? (
+                    <div className="alert" role="alert">
+                      โหลดรายวิชาไม่สำเร็จ: {courseError}
+                    </div>
+                  ) : courses.length === 0 ? (
+                    <div className="empty-state">
+                      <h3>
+                        {user.role === 'teacher'
+                          ? 'ยังไม่มีรายวิชา'
+                          : 'ยังไม่ได้ลงทะเบียนรายวิชา'}
+                      </h3>
+                      <p>
+                        {user.role === 'teacher'
+                          ? 'รายวิชาที่คุณสร้างจะแสดงที่นี่'
+                          : 'เมื่อคุณได้รับการลงทะเบียนรายวิชา รายวิชาจะปรากฏที่นี่'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="course-list">
+                      {courses.map((course, index) => (
+                        <article className="course" key={course.id}>
+                          <div className="num">
+                            {String(index + 1).padStart(2, '0')}
+                          </div>
+
+                          <div className="course-info">
+                            <h3>{course.name}</h3>
+                            <div className="meta">
+                              {course.description ||
+                                'No course description'}
+                            </div>
+                            <div className="meta course-id">
+                              Course ID: {course.id}
+                            </div>
+                          </div>
+
+                          <span className="course-status">
+                            {user.role === 'teacher'
+                              ? 'Teaching'
+                              : 'Enrolled'}
+                          </span>
+                        </article>
+                      ))}
                     </div>
                   )}
-                </div>
-                {user ? (
-                  <button
-                    className="btn primary"
-                    type="button"
-                    onClick={() => alert('หน้ารายละเอียดรายวิชาจะพัฒนาในขั้นตอนถัดไป')}
-                  >
-                    Continue
-                  </button>
-                ) : (
-                  <a className="btn" href="#login">Log in</a>
-                )}
+                </section>
+
+                <aside className="panel account-panel">
+                  <div className="eyebrow">Account</div>
+                  <h2>My Profile</h2>
+
+                  <Avatar size="large" />
+
+                  <h3>{user.name}</h3>
+                  <p className="meta">{user.email}</p>
+
+                  <div className="account-role">
+                    <span>Account type</span>
+                    <b>
+                      {user.role === 'teacher' ? 'Teacher' : 'Student'}
+                    </b>
+                  </div>
+
+                  <div className="account-role">
+                    <span>My courses</span>
+                    <b>{courses.length}</b>
+                  </div>
+                </aside>
               </div>
+            </>
+          ) : (
+            <section className="panel welcome">
+              <div>
+                <div className="eyebrow">For students and teachers</div>
+
+                <h1>Welcome to InnoClass</h1>
+
+                <p>
+                  A place to learn, manage courses, and follow academic progress.
+                </p>
+              </div>
+
+              <a className="btn primary" href="#login">
+                Log in to continue
+              </a>
             </section>
-
-            <aside className="panel">
-              <h2>Leaderboard</h2>
-              <div className="meta leaderboard-meta">
-                Innovation and Creativity · Score out of 100
-              </div>
-
-              <table>
-                <tbody>
-                  {visibleStudents.map((student, index) => {
-                    const rank = currentPage * pageSize + index + 1
-                    return (
-                      <tr
-                        key={student.name}
-                        className={[
-                          student.you ? 'you' : '',
-                          rank === 1 ? 'top1' : '',
-                        ].join(' ')}
-                      >
-                        <td className="r">{rank}</td>
-                        <td>{student.name}</td>
-                        <td className="s">{student.score}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-
-              <div className="pager">
-                <span>
-                  {currentPage * pageSize + 1}–
-                  {currentPage * pageSize + visibleStudents.length}
-                  {' / '}{students.length}
-                </span>
-
-                <div>
-                  <button
-                    className="btn icon-btn"
-                    type="button"
-                    aria-label="Previous page"
-                    disabled={currentPage === 0}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    ‹
-                  </button>
-                  <button
-                    className="btn icon-btn"
-                    type="button"
-                    aria-label="Next page"
-                    disabled={currentPage === maxPage}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
-            </aside>
-          </div>
+          )}
         </main>
       ) : (
         <section className="login">
           <div className="panel card">
             <div className="eyebrow">InnoClass</div>
+
             <h1>Log in</h1>
+
             <p className="sub">
-              Welcome back. Pick up where you left off.
+              Welcome back. Sign in with your Google account.
             </p>
 
-            <div className="alert" role="note">
-              Demo: use any email and a password with 6 or more characters.
-            </div>
-
-            <form onSubmit={handleLogin} noValidate>
-              <div className="field">
-                <label htmlFor="email">Email</label>
-                <div className="input">
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="name@university.edu"
-                    value={email}
-                    aria-invalid={!!emailError}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-                {emailError && <p className="err">{emailError}</p>}
+            {authError && (
+              <div className="alert" role="alert">
+                {authError}
               </div>
-
-              <div className="field">
-                <label htmlFor="pw">Password</label>
-                <div className="input">
-                  <input
-                    id="pw"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    placeholder="At least 6 characters"
-                    value={password}
-                    aria-invalid={!!passwordError}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <button
-                    className="eye"
-                    type="button"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    👁
-                  </button>
-                </div>
-                {passwordError && <p className="err">{passwordError}</p>}
-              </div>
-
-              <div className="row">
-                <input
-                  type="checkbox"
-                  id="remember"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                />
-                <label htmlFor="remember">Remember me</label>
-              </div>
-
-              <button className="btn primary w" type="submit">
-                Log in
-              </button>
-            </form>
-
-            <div className="or">or continue with</div>
+            )}
 
             <button
               className="btn w"
               type="button"
-              onClick={() => login('Google User')}
+              onClick={handleGoogleLogin}
+              disabled={loading}
             >
-              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.7 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z" />
-                <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
-                <path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z" />
-                <path fill="#34A853" d="M24 48c6.2 0 11.5-2 15.3-5.6l-7.5-5.8c-2 1.4-4.7 2.2-7.8 2.2-6.3 0-11.6-4.1-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z" />
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 48 48"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3c1.6-4.8 6.1-8.3 11.4-8.3z"
+                />
               </svg>
-              Continue with Google
+              {loading ? 'Please wait...' : 'Continue with Google'}
             </button>
           </div>
         </section>
