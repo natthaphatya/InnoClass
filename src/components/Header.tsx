@@ -4,6 +4,7 @@ import type { AuthUser } from '../types'
 type HeaderProps = {
   user: AuthUser | null
   loading: boolean
+  theme: 'light' | 'dark'
   onToggleTheme: () => void
   onMyCourses: () => void
   onLogout: () => void
@@ -13,6 +14,7 @@ type HeaderProps = {
 function Header({
   user,
   loading,
+  theme,
   onToggleTheme,
   onMyCourses,
   onLogout,
@@ -20,29 +22,35 @@ function Header({
 }: HeaderProps) {
   return (
     <header className="top">
-      <a
-        className="logo"
-        href="#home"
-        onClick={onLogoClick}
-      >
+      <a className="logo" href="#home" onClick={onLogoClick}>
         Inno<span>Class</span>
       </a>
 
-      <button
-        className="btn icon-btn"
-        type="button"
-        aria-label="Toggle dark or light mode"
-        title="Toggle dark or light mode"
-        onClick={onToggleTheme}
-      >
-        ◐
-      </button>
+      <div className="theme-toggle" aria-label="เลือกธีม">
+        <button
+          type="button"
+          className={theme === 'light' ? 'active' : ''}
+          aria-label="Light mode"
+          aria-pressed={theme === 'light'}
+          disabled={theme === 'light'}
+          onClick={onToggleTheme}
+        >
+          ☀
+        </button>
 
-      <button
-        className="btn"
-        type="button"
-        onClick={onMyCourses}
-      >
+        <button
+          type="button"
+          className={theme === 'dark' ? 'active' : ''}
+          aria-label="Dark mode"
+          aria-pressed={theme === 'dark'}
+          disabled={theme === 'dark'}
+          onClick={onToggleTheme}
+        >
+          ☾
+        </button>
+      </div>
+
+      <button className="btn" type="button" onClick={onMyCourses}>
         My Courses
       </button>
 

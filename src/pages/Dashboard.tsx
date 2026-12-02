@@ -44,6 +44,12 @@ function Dashboard({
     }
   }
 
+  const showDemoCourse =
+    user?.role === 'student' &&
+    courses.length === 0 &&
+    !courseLoading &&
+    !courseError
+
   return (
     <main id="home">
       {loading ? (
@@ -87,7 +93,9 @@ function Dashboard({
                 </div>
 
                 <span className="course-count">
-                  {courses.length} courses
+                  {showDemoCourse
+                    ? '1 demo course'
+                    : `${courses.length} courses`}
                 </span>
               </div>
 
@@ -100,19 +108,40 @@ function Dashboard({
                   โหลดรายวิชาไม่สำเร็จ: {courseError}
                 </div>
               ) : courses.length === 0 ? (
-                <div className="empty-state">
-                  <h3>
-                    {user.role === 'teacher'
-                      ? 'ยังไม่มีรายวิชา'
-                      : 'ยังไม่ได้ลงทะเบียนรายวิชา'}
-                  </h3>
+                user.role === 'student' ? (
+                  <div className="course-list">
+                    <article className="course">
+                      <div className="num">01</div>
 
-                  <p>
-                    {user.role === 'teacher'
-                      ? 'รายวิชาที่คุณสร้างจะแสดงที่นี่'
-                      : 'เมื่อคุณได้รับการลงทะเบียนรายวิชา รายวิชาจะปรากฏที่นี่'}
-                  </p>
-                </div>
+                      <div className="course-info">
+                        <h3>Innovation</h3>
+
+                        <div className="meta">
+                          แนวคิดสู่นวัตกรรม
+                        </div>
+
+                        <div className="meta">
+                          Explore ideas, creativity, and innovation.
+                        </div>
+
+                        <div className="course-open-hint">
+                          รายวิชาตัวอย่างสำหรับแสดงผล
+                        </div>
+                      </div>
+
+                      <div className="course-action">
+                        <span className="course-status">
+                          Demo
+                        </span>
+                      </div>
+                    </article>
+                  </div>
+                ) : (
+                  <div className="empty-state">
+                    <h3>ยังไม่มีรายวิชา</h3>
+                    <p>รายวิชาที่คุณสร้างจะแสดงที่นี่</p>
+                  </div>
+                )
               ) : (
                 <div className="course-list">
                   {courses.map((course, index) => (
@@ -155,7 +184,10 @@ function Dashboard({
                             : 'Enrolled'}
                         </span>
 
-                        <span className="course-arrow" aria-hidden="true">
+                        <span
+                          className="course-arrow"
+                          aria-hidden="true"
+                        >
                           →
                         </span>
                       </div>
@@ -191,7 +223,9 @@ function Dashboard({
       ) : (
         <section className="panel welcome">
           <div>
-            <div className="eyebrow">For students and teachers</div>
+            <div className="eyebrow">
+              For students and teachers
+            </div>
 
             <h1>Welcome to InnoClass</h1>
 

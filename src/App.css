@@ -1446,3 +1446,47 @@ main {
     font-size: 13px;
   }
 }
+
+/* Theme Toggle */
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  width: 78px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.theme-toggle button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 19px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.theme-toggle button.active {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.theme-toggle button:disabled {
+  cursor: default;
+}
+
+.theme-toggle button:not(.active):hover {
+  background: var(--hl-soft);
+  color: var(--accent);
+}

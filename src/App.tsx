@@ -95,7 +95,10 @@ function App() {
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme')
-    if (savedTheme === 'dark') setDarkMode(true)
+
+    if (savedTheme === 'dark') {
+      setDarkMode(true)
+    }
   }, [])
 
   useEffect(() => {
@@ -103,6 +106,7 @@ function App() {
       'data-theme',
       darkMode ? 'dark' : 'light'
     )
+
     localStorage.setItem('theme', darkMode ? 'dark' : 'light')
   }, [darkMode])
 
@@ -158,6 +162,7 @@ function App() {
       <Header
         user={user}
         loading={loading}
+        theme={darkMode ? 'dark' : 'light'}
         onToggleTheme={() => setDarkMode(!darkMode)}
         onLogoClick={() => {
           setDemoMode(false)
