@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import Header from './components/Header'
 import Dashboard from './pages/Dashboard'
 import CourseDetail from './pages/CourseDetail'
+import AssignmentForm from './pages/AssignmentForm'
 import Login from './pages/Login'
-import Demo from './pages/Demo'
 import useAuth from './hooks/useAuth'
 import useCourses from './hooks/useCourses'
 import { supabase } from './lib/supabaseClient'
@@ -13,6 +13,7 @@ import './App.css'
 import type {
   Course,
   Assignment,
+  AssignmentNotification,
   View,
 } from './types'
 
@@ -34,21 +35,31 @@ function App() {
     courses,
     loading: courseLoading,
     error: courseError,
+    joinCourse,
   } = useCourses(user)
 
   const [darkMode, setDarkMode] = useState(false)
   const [view, setView] = useState<View>(getInitialView)
-
-  const [selectedCourse, setSelectedCourse] =
-    useState<Course | null>(null)
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
 
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [assignmentLoading, setAssignmentLoading] = useState(false)
   const [assignmentError, setAssignmentError] = useState('')
   const [assignmentRefresh, setAssignmentRefresh] = useState(0)
 
-  const [demoMode, setDemoMode] = useState(false)
+  const [assignmentPage, setAssignmentPage] = useState(false)
+  const [selectedAssignment, setSelectedAssignment] =
+    useState<Assignment | null>(null)
 
+  const [notifications, setNotifications] = useState<
+    AssignmentNotification[]
+  >([])
+  const [unreadNotificationIds, setUnreadNotificationIds] = useState<
+    string[]
+  >([])
+  const [notificationLoading, setNotificationLoading] = useState(false)
+
+  // Load assignments for the selected course
   useEffect(() => {
     let mounted = true
 
@@ -64,9 +75,18 @@ function App() {
 
       let query = supabase
         .from('assignments')
-        .select('id, title, description, max_score, due_at, published')
+        .select(`
+          id,
+          title,
+          description,
+          max_score,
+          due_at,
+          published,
+          sort_order
+        `)
         .eq('course_id', selectedCourse.id)
-        .order('created_at', { ascending: false })
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true })
 
       if (user.role === 'student') {
         query = query.eq('published', true)
@@ -80,7 +100,12 @@ function App() {
         setAssignmentError(error.message)
         setAssignments([])
       } else {
-        setAssignments(data ?? [])
+        setAssignments(
+          (data ?? []).map((item) => ({
+            ...item,
+            sort_order: item.sort_order ?? 0,
+          })) as Assignment[]
+        )
       }
 
       setAssignmentLoading(false)
@@ -91,8 +116,154 @@ function App() {
     return () => {
       mounted = false
     }
-  }, [selectedCourse?.id, user?.id, user?.role, assignmentRefresh])
+  }, [
+    selectedCourse?.id,
+    user?.id,
+    user?.role,
+    assignmentRefresh,
+  ])
 
+  // Load notifications for students
+  useEffect(() => {
+    let mounted = true
+
+    async function loadNotifications() {
+      if (!user || user.role !== 'student' || courseLoading) {
+        setNotifications([])
+        setUnreadNotificationIds([])
+        setNotificationLoading(false)
+        return
+      }
+
+      const courseIds = courses.map((course) => course.id)
+
+      if (courseIds.length === 0) {
+        setNotifications([])
+        setUnreadNotificationIds([])
+        setNotificationLoading(false)
+        return
+      }
+
+      setNotificationLoading(true)
+
+      const storageKey = `innoclass_read_notifications_${user.id}`
+
+      // Read previously read notification IDs
+      let readIds: string[] = []
+
+      try {
+        const saved = localStorage.getItem(storageKey)
+        const parsed = saved ? JSON.parse(saved) : []
+
+        if (Array.isArray(parsed)) {
+          readIds = parsed.filter(
+            (id): id is string => typeof id === 'string'
+          )
+        }
+      } catch {
+        readIds = []
+      }
+
+      const now = new Date()
+      const threeDaysLater = new Date(
+        now.getTime() + 3 * 24 * 60 * 60 * 1000
+      )
+
+      // Get published assignments due within the next 3 days
+      const { data, error } = await supabase
+        .from('assignments')
+        .select('id, course_id, title, due_at')
+        .in('course_id', courseIds)
+        .eq('published', true)
+        .not('due_at', 'is', null)
+        .gt('due_at', now.toISOString())
+        .lte('due_at', threeDaysLater.toISOString())
+        .order('due_at', { ascending: true })
+
+      if (!mounted) return
+
+      if (error) {
+        console.error('Load notifications error:', error.message)
+        setNotifications([])
+        setUnreadNotificationIds([])
+        setNotificationLoading(false)
+        return
+      }
+
+      // Get assignments that already have scores
+      const { data: scoreData, error: scoreError } = await supabase
+        .from('scores')
+        .select('assignment_id')
+        .eq('student_id', user.id)
+
+      if (!mounted) return
+
+      if (scoreError) {
+        console.error('Load student scores error:', scoreError.message)
+        setNotificationLoading(false)
+        return
+      }
+
+      const gradedIds = new Set(
+        (scoreData ?? []).map((score) => score.assignment_id)
+      )
+
+      const courseNames = new Map(
+        courses.map((course) => [course.id, course.name])
+      )
+
+      // Keep all ungraded assignments, including those already read
+      const result: AssignmentNotification[] = (data ?? [])
+        .filter((item) => !gradedIds.has(item.id))
+        .map((item) => ({
+          id: item.id,
+          course_id: item.course_id,
+          course_name: courseNames.get(item.course_id) ?? 'Unknown course',
+          title: item.title,
+          due_at: item.due_at ?? '',
+        }))
+        .filter((item) => item.due_at !== '')
+
+      // Only unread assignments show the red indicator
+      const unreadIds = result
+        .filter((item) => !readIds.includes(item.id))
+        .map((item) => item.id)
+
+      if (mounted) {
+        setNotifications(result)
+        setUnreadNotificationIds(unreadIds)
+        setNotificationLoading(false)
+      }
+    }
+
+    void loadNotifications()
+
+    const handleFocus = () => {
+      void loadNotifications()
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void loadNotifications()
+      }
+    }
+
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    const intervalId = window.setInterval(() => {
+      void loadNotifications()
+    }, 60 * 1000)
+
+    return () => {
+      mounted = false
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.clearInterval(intervalId)
+    }
+  }, [user?.id, user?.role, courses, courseLoading])
+
+  // Load saved theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme')
 
@@ -101,6 +272,7 @@ function App() {
     }
   }, [])
 
+  // Apply theme
   useEffect(() => {
     document.documentElement.setAttribute(
       'data-theme',
@@ -110,11 +282,13 @@ function App() {
     localStorage.setItem('theme', darkMode ? 'dark' : 'light')
   }, [darkMode])
 
+  // Handle URL hash changes
   useEffect(() => {
     const handleHashChange = () => {
       setView(getInitialView())
       setSelectedCourse(null)
-      setDemoMode(false)
+      setAssignmentPage(false)
+      setSelectedAssignment(null)
       setAuthError('')
       window.scrollTo(0, 0)
     }
@@ -128,21 +302,106 @@ function App() {
 
   function navigate(destination: View) {
     if (destination === 'course') return
-    window.location.hash = destination
+
+    if (window.location.hash !== `#${destination}`) {
+      window.location.hash = destination
+    }
   }
 
   function openCourse(course: Course) {
     setSelectedCourse(course)
-    setDemoMode(false)
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
     setView('course')
     window.scrollTo(0, 0)
   }
 
+  function openNotification(notification: AssignmentNotification) {
+    const course = courses.find(
+      (item) => item.id === notification.course_id
+    )
+
+    if (!course) return
+
+    openCourse(course)
+  }
+
+  // Mark as read without removing the notification
+  function markNotificationAsRead(
+    notification: AssignmentNotification
+  ) {
+    if (!user) return
+
+    const storageKey = `innoclass_read_notifications_${user.id}`
+
+    let readIds: string[] = []
+
+    try {
+      const saved = localStorage.getItem(storageKey)
+      const parsed = saved ? JSON.parse(saved) : []
+
+      if (Array.isArray(parsed)) {
+        readIds = parsed.filter(
+          (id): id is string => typeof id === 'string'
+        )
+      }
+    } catch {
+      readIds = []
+    }
+
+    if (!readIds.includes(notification.id)) {
+      readIds.push(notification.id)
+      localStorage.setItem(storageKey, JSON.stringify(readIds))
+    }
+
+    // Remove only the red unread indicator
+    setUnreadNotificationIds((current) =>
+      current.filter((id) => id !== notification.id)
+    )
+
+    // Keep the notification in the list and open its course
+    openNotification(notification)
+  }
+
   function backToCourses() {
     setSelectedCourse(null)
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
     setView('home')
-    window.location.hash = 'home'
+    navigate('home')
     window.scrollTo(0, 0)
+  }
+
+  function openCreateAssignment() {
+    setSelectedAssignment(null)
+    setAssignmentPage(true)
+    window.scrollTo(0, 0)
+  }
+
+  function openEditAssignment(assignment: Assignment) {
+    setSelectedAssignment(assignment)
+    setAssignmentPage(true)
+    window.scrollTo(0, 0)
+  }
+
+  function backToCourse() {
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
+    window.scrollTo(0, 0)
+  }
+
+  function goToMyCourses() {
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
+    setSelectedCourse(null)
+    setView('home')
+    navigate('home')
+
+    window.setTimeout(() => {
+      document.getElementById('courses')?.scrollIntoView({
+        behavior: 'smooth',
+      })
+    }, 0)
   }
 
   async function logout() {
@@ -152,7 +411,10 @@ function App() {
 
     setSelectedCourse(null)
     setAssignments([])
-    setDemoMode(false)
+    setNotifications([])
+    setUnreadNotificationIds([])
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
     setView('home')
     navigate('home')
   }
@@ -163,44 +425,33 @@ function App() {
         user={user}
         loading={loading}
         theme={darkMode ? 'dark' : 'light'}
+        notifications={notifications}
+        unreadNotificationIds={unreadNotificationIds}
+        notificationLoading={notificationLoading}
+        onNotificationClick={markNotificationAsRead}
         onToggleTheme={() => setDarkMode(!darkMode)}
         onLogoClick={() => {
-          setDemoMode(false)
-          setView('home')
+          setAssignmentPage(false)
+          setSelectedAssignment(null)
           setSelectedCourse(null)
+          setView('home')
+          navigate('home')
         }}
-        onMyCourses={() => {
-          setDemoMode(false)
-
-          if (user) {
-            setSelectedCourse(null)
-            navigate('home')
-            document.getElementById('courses')?.scrollIntoView({
-              behavior: 'smooth',
-            })
-          } else {
-            navigate('login')
-          }
-        }}
+        onMyCourses={goToMyCourses}
         onLogout={logout}
       />
 
-      <div className="demo-entry">
-        <button
-          type="button"
-          className="demo-entry-btn"
-          onClick={() => {
-            setDemoMode((current) => !current)
-            setSelectedCourse(null)
-            window.scrollTo(0, 0)
+      {assignmentPage && selectedCourse && user?.role === 'teacher' ? (
+        <AssignmentForm
+          course={selectedCourse}
+          assignment={selectedAssignment}
+          assignments={assignments}
+          onBack={backToCourse}
+          onSaved={() => {
+            setAssignmentRefresh((current) => current + 1)
+            backToCourse()
           }}
-        >
-          {demoMode ? 'กลับสู่ระบบจริง' : 'ทดลองใช้งาน Demo'}
-        </button>
-      </div>
-
-      {demoMode ? (
-        <Demo onExit={() => setDemoMode(false)} />
+        />
       ) : view === 'course' && selectedCourse ? (
         <CourseDetail
           user={user}
@@ -212,6 +463,8 @@ function App() {
           onAssignmentCreated={() => {
             setAssignmentRefresh((current) => current + 1)
           }}
+          onCreateAssignment={openCreateAssignment}
+          onEditAssignment={openEditAssignment}
         />
       ) : view === 'home' ? (
         <Dashboard
@@ -221,6 +474,7 @@ function App() {
           courseLoading={courseLoading}
           courseError={courseError}
           onOpenCourse={openCourse}
+          onJoinCourse={joinCourse}
         />
       ) : (
         <Login

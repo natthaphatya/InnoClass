@@ -13,6 +13,8 @@ export type Course = {
   name: string
   description: string | null
   teacher_id: string
+  join_code: string | null
+  enrollment_open: boolean
 }
 
 export type Assignment = {
@@ -22,6 +24,15 @@ export type Assignment = {
   max_score: number
   due_at: string | null
   published: boolean
+  sort_order: number
+}
+
+export type AssignmentNotification = {
+  id: string
+  course_id: string
+  course_name: string
+  title: string
+  due_at: string
 }
 
 export type View = 'home' | 'login' | 'course'

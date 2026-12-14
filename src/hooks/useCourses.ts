@@ -7,6 +7,31 @@ function useCourses(user: AuthUser | null) {
   const [courses, setCourses] = useState<Course[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  async function joinCourse(joinCode: string) {
+    const code = joinCode.trim().toUpperCase()
+
+    if (!code) {
+      return { error: 'กรุณากรอกรหัสรายวิชา' }
+    }
+
+    const { error } = await supabase.rpc('join_course_by_code', {
+      p_join_code: code,
+    })
+
+    if (error) {
+      return { error: error.message }
+    }
+
+    setRefreshKey((current) => current + 1)
+
+    return { error: null }
+  }
+
+  function refreshCourses() {
+    setRefreshKey((current) => current + 1)
+  }
 
   useEffect(() => {
     let mounted = true
@@ -26,7 +51,14 @@ function useCourses(user: AuthUser | null) {
         if (user.role === 'teacher') {
           const { data, error } = await supabase
             .from('courses')
-            .select('id, name, description, teacher_id')
+            .select(`
+              id,
+              name,
+              description,
+              teacher_id,
+              join_code,
+              enrollment_open
+            `)
             .eq('teacher_id', user.id)
             .order('created_at', { ascending: true })
 
@@ -36,7 +68,7 @@ function useCourses(user: AuthUser | null) {
             setError(error.message)
             setCourses([])
           } else {
-            setCourses(data ?? [])
+            setCourses((data ?? []) as Course[])
           }
         } else {
           const { data: enrollments, error: enrollmentError } =
@@ -60,7 +92,14 @@ function useCourses(user: AuthUser | null) {
             } else {
               const { data, error } = await supabase
                 .from('courses')
-                .select('id, name, description, teacher_id')
+                .select(`
+                  id,
+                  name,
+                  description,
+                  teacher_id,
+                  join_code,
+                  enrollment_open
+                `)
                 .in('id', courseIds)
 
               if (!mounted) return
@@ -69,7 +108,7 @@ function useCourses(user: AuthUser | null) {
                 setError(error.message)
                 setCourses([])
               } else {
-                setCourses(data ?? [])
+                setCourses((data ?? []) as Course[])
               }
             }
           }
@@ -78,7 +117,9 @@ function useCourses(user: AuthUser | null) {
         if (!mounted) return
 
         setError(
-          err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดรายวิชา'
+          err instanceof Error
+            ? err.message
+            : 'เกิดข้อผิดพลาดในการโหลดรายวิชา'
         )
         setCourses([])
       }
@@ -93,12 +134,14 @@ function useCourses(user: AuthUser | null) {
     return () => {
       mounted = false
     }
-  }, [user?.id, user?.role])
+  }, [user?.id, user?.role, refreshKey])
 
   return {
     courses,
     loading,
     error,
+    joinCourse,
+    refreshCourses,
   }
 }
 
