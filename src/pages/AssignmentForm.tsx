@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { supabase } from '../lib/supabaseClient'
@@ -7,6 +8,7 @@ type AssignmentFormProps = {
   course: Course
   assignment: Assignment | null
   assignments: Assignment[]
+  roleLabel: 'ADMIN' | 'TEACHER'
   onBack: () => void
   onSaved: () => void
 }
@@ -26,6 +28,7 @@ function AssignmentForm({
   course,
   assignment,
   assignments,
+  roleLabel,
   onBack,
   onSaved,
 }: AssignmentFormProps) {
@@ -131,7 +134,7 @@ function AssignmentForm({
           <p>{course.name}</p>
         </div>
 
-        <div className="role-label">TEACHER</div>
+        <div className="role-label">{roleLabel}</div>
       </section>
 
       <section className="panel" style={{ marginTop: 24 }}>

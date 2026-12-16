@@ -5,6 +5,9 @@ import Dashboard from './pages/Dashboard'
 import CourseDetail from './pages/CourseDetail'
 import AssignmentForm from './pages/AssignmentForm'
 import Login from './pages/Login'
+import AdminDashboard from './pages/AdminDashboard'
+import TeacherActivation from './pages/TeacherActivation'
+import StudentGuide from './pages/StudentGuide'
 import useAuth from './hooks/useAuth'
 import useCourses from './hooks/useCourses'
 import { supabase } from './lib/supabaseClient'
@@ -18,7 +21,13 @@ import type {
 } from './types'
 
 function getInitialView(): View {
-  return window.location.hash === '#login' ? 'login' : 'home'
+  const hash = window.location.hash
+
+  if (hash === '#login') return 'login'
+  if (hash === '#teacher-activation') return 'teacher-activation'
+  if (hash === '#admin') return 'admin'
+
+  return 'home'
 }
 
 function App() {
@@ -28,6 +37,7 @@ function App() {
     error: authError,
     setError: setAuthError,
     loginWithGoogle,
+    refreshProfile,
     logout: authLogout,
   } = useAuth()
 
@@ -39,8 +49,12 @@ function App() {
   } = useCourses(user)
 
   const [darkMode, setDarkMode] = useState(false)
-  const [view, setView] = useState<View>(getInitialView)
+  const [view, setView] = useState<View>(getInitialView())
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
+
+  const [canManageSelectedCourse, setCanManageSelectedCourse] =
+    useState(false)
+  const [permissionLoading, setPermissionLoading] = useState(false)
 
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [assignmentLoading, setAssignmentLoading] = useState(false)
@@ -59,7 +73,93 @@ function App() {
   >([])
   const [notificationLoading, setNotificationLoading] = useState(false)
 
-  // Load assignments for the selected course
+  // เปิด/ปิดหน้าคู่มือนักศึกษา
+  const [studentGuideOpen, setStudentGuideOpen] = useState(false)
+
+  useEffect(() => {
+    if (!loading && view === 'admin' && user?.role !== 'admin') {
+      setView('home')
+      window.location.hash = 'home'
+    }
+  }, [loading, user?.role, view])
+
+  useEffect(() => {
+    if (
+      !loading &&
+      view === 'teacher-activation' &&
+      (!user || user.role === 'admin')
+    ) {
+      const destination: View = user ? 'home' : 'login'
+
+      setView(destination)
+      window.location.hash = destination
+    }
+  }, [loading, user, view])
+
+  // ตรวจสอบสิทธิ์จัดการรายวิชา
+  // Admin จัดการได้ทุกวิชา
+  // Teacher เจ้าของวิชาจัดการได้
+  // Co-teacher จัดการได้เฉพาะวิชาที่ได้รับมอบหมาย
+  // Student ไม่มีสิทธิ์จัดการ
+  useEffect(() => {
+    let mounted = true
+
+    async function checkCoursePermission() {
+      if (!user || !selectedCourse) {
+        setCanManageSelectedCourse(false)
+        setPermissionLoading(false)
+        return
+      }
+
+      if (user.role === 'admin') {
+        setCanManageSelectedCourse(true)
+        setPermissionLoading(false)
+        return
+      }
+
+      if (user.role !== 'teacher') {
+        setCanManageSelectedCourse(false)
+        setPermissionLoading(false)
+        return
+      }
+
+      if (selectedCourse.teacher_id === user.id) {
+        setCanManageSelectedCourse(true)
+        setPermissionLoading(false)
+        return
+      }
+
+      setCanManageSelectedCourse(false)
+      setPermissionLoading(true)
+
+      const { data, error } = await supabase
+        .from('course_teachers')
+        .select('course_id')
+        .eq('course_id', selectedCourse.id)
+        .eq('teacher_id', user.id)
+        .maybeSingle()
+
+      if (!mounted) return
+
+      setCanManageSelectedCourse(!error && Boolean(data))
+      setPermissionLoading(false)
+    }
+
+    void checkCoursePermission()
+
+    return () => {
+      mounted = false
+    }
+  }, [
+    user?.id,
+    user?.role,
+    selectedCourse?.id,
+    selectedCourse?.teacher_id,
+  ])
+
+  // โหลดงานของรายวิชา
+  // Admin และ Teacher ดูงานทั้งหมดได้
+  // Student ดูเฉพาะงานที่เผยแพร่แล้ว
   useEffect(() => {
     let mounted = true
 
@@ -123,7 +223,7 @@ function App() {
     assignmentRefresh,
   ])
 
-  // Load notifications for students
+  // โหลดการแจ้งเตือนของนักศึกษา
   useEffect(() => {
     let mounted = true
 
@@ -147,8 +247,6 @@ function App() {
       setNotificationLoading(true)
 
       const storageKey = `innoclass_read_notifications_${user.id}`
-
-      // Read previously read notification IDs
       let readIds: string[] = []
 
       try {
@@ -169,7 +267,6 @@ function App() {
         now.getTime() + 3 * 24 * 60 * 60 * 1000
       )
 
-      // Get published assignments due within the next 3 days
       const { data, error } = await supabase
         .from('assignments')
         .select('id, course_id, title, due_at')
@@ -190,7 +287,6 @@ function App() {
         return
       }
 
-      // Get assignments that already have scores
       const { data: scoreData, error: scoreError } = await supabase
         .from('scores')
         .select('assignment_id')
@@ -212,7 +308,6 @@ function App() {
         courses.map((course) => [course.id, course.name])
       )
 
-      // Keep all ungraded assignments, including those already read
       const result: AssignmentNotification[] = (data ?? [])
         .filter((item) => !gradedIds.has(item.id))
         .map((item) => ({
@@ -224,7 +319,6 @@ function App() {
         }))
         .filter((item) => item.due_at !== '')
 
-      // Only unread assignments show the red indicator
       const unreadIds = result
         .filter((item) => !readIds.includes(item.id))
         .map((item) => item.id)
@@ -263,7 +357,6 @@ function App() {
     }
   }, [user?.id, user?.role, courses, courseLoading])
 
-  // Load saved theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme')
 
@@ -272,7 +365,6 @@ function App() {
     }
   }, [])
 
-  // Apply theme
   useEffect(() => {
     document.documentElement.setAttribute(
       'data-theme',
@@ -282,13 +374,15 @@ function App() {
     localStorage.setItem('theme', darkMode ? 'dark' : 'light')
   }, [darkMode])
 
-  // Handle URL hash changes
   useEffect(() => {
     const handleHashChange = () => {
-      setView(getInitialView())
+      const nextView = getInitialView()
+
+      setView(nextView)
       setSelectedCourse(null)
       setAssignmentPage(false)
       setSelectedAssignment(null)
+      setStudentGuideOpen(false)
       setAuthError('')
       window.scrollTo(0, 0)
     }
@@ -305,15 +399,81 @@ function App() {
 
     if (window.location.hash !== `#${destination}`) {
       window.location.hash = destination
+    } else {
+      setView(destination)
     }
   }
 
+  function openAdmin() {
+    if (user?.role !== 'admin') return
+
+    setStudentGuideOpen(false)
+    setSelectedCourse(null)
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
+    setView('admin')
+    navigate('admin')
+    window.scrollTo(0, 0)
+  }
+
+  function openTeacherActivation() {
+    if (user?.role !== 'student') return
+
+    setStudentGuideOpen(false)
+    setSelectedCourse(null)
+    setAssignmentPage(false)
+    setSelectedAssignment(null)
+    setView('teacher-activation')
+    navigate('teacher-activation')
+    window.scrollTo(0, 0)
+  }
+
   function openCourse(course: Course) {
+    if (!user) return
+
+    setStudentGuideOpen(false)
     setSelectedCourse(course)
     setAssignmentPage(false)
     setSelectedAssignment(null)
+    setAssignmentError('')
     setView('course')
     window.scrollTo(0, 0)
+  }
+
+  // เปิดรายวิชาจากหน้า Admin Dashboard
+  async function openCourseById(courseId: string) {
+    if (user?.role !== 'admin') return
+
+    const existingCourse = courses.find(
+      (course) => course.id === courseId
+    )
+
+    if (existingCourse) {
+      openCourse(existingCourse)
+      return
+    }
+
+    const { data, error } = await supabase
+      .from('courses')
+      .select(`
+        id,
+        name,
+        description,
+        teacher_id,
+        join_code,
+        enrollment_open
+      `)
+      .eq('id', courseId)
+      .maybeSingle()
+
+    if (error || !data) {
+      setAssignmentError(
+        error?.message || 'ไม่พบรายวิชาที่ต้องการเปิด'
+      )
+      return
+    }
+
+    openCourse(data as Course)
   }
 
   function openNotification(notification: AssignmentNotification) {
@@ -326,14 +486,12 @@ function App() {
     openCourse(course)
   }
 
-  // Mark as read without removing the notification
   function markNotificationAsRead(
     notification: AssignmentNotification
   ) {
     if (!user) return
 
     const storageKey = `innoclass_read_notifications_${user.id}`
-
     let readIds: string[] = []
 
     try {
@@ -354,12 +512,10 @@ function App() {
       localStorage.setItem(storageKey, JSON.stringify(readIds))
     }
 
-    // Remove only the red unread indicator
     setUnreadNotificationIds((current) =>
       current.filter((id) => id !== notification.id)
     )
 
-    // Keep the notification in the list and open its course
     openNotification(notification)
   }
 
@@ -367,18 +523,23 @@ function App() {
     setSelectedCourse(null)
     setAssignmentPage(false)
     setSelectedAssignment(null)
+    setCanManageSelectedCourse(false)
     setView('home')
     navigate('home')
     window.scrollTo(0, 0)
   }
 
   function openCreateAssignment() {
+    if (!canManageSelectedCourse || permissionLoading) return
+
     setSelectedAssignment(null)
     setAssignmentPage(true)
     window.scrollTo(0, 0)
   }
 
   function openEditAssignment(assignment: Assignment) {
+    if (!canManageSelectedCourse || permissionLoading) return
+
     setSelectedAssignment(assignment)
     setAssignmentPage(true)
     window.scrollTo(0, 0)
@@ -391,9 +552,11 @@ function App() {
   }
 
   function goToMyCourses() {
+    setStudentGuideOpen(false)
     setAssignmentPage(false)
     setSelectedAssignment(null)
     setSelectedCourse(null)
+    setCanManageSelectedCourse(false)
     setView('home')
     navigate('home')
 
@@ -409,14 +572,32 @@ function App() {
 
     if (!success) return
 
+    setStudentGuideOpen(false)
     setSelectedCourse(null)
     setAssignments([])
     setNotifications([])
     setUnreadNotificationIds([])
     setAssignmentPage(false)
     setSelectedAssignment(null)
+    setCanManageSelectedCourse(false)
     setView('home')
     navigate('home')
+  }
+
+  async function handleTeacherActivated() {
+    await refreshProfile()
+  }
+
+  function openStudentGuide() {
+    if (user?.role !== 'student') return
+
+    setStudentGuideOpen(true)
+    window.scrollTo(0, 0)
+  }
+
+  function closeStudentGuide() {
+    setStudentGuideOpen(false)
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -431,21 +612,44 @@ function App() {
         onNotificationClick={markNotificationAsRead}
         onToggleTheme={() => setDarkMode(!darkMode)}
         onLogoClick={() => {
+          setStudentGuideOpen(false)
           setAssignmentPage(false)
           setSelectedAssignment(null)
           setSelectedCourse(null)
+          setCanManageSelectedCourse(false)
           setView('home')
           navigate('home')
         }}
         onMyCourses={goToMyCourses}
+        onAdminClick={openAdmin}
+        onActivateTeacher={openTeacherActivation}
         onLogout={logout}
       />
 
-      {assignmentPage && selectedCourse && user?.role === 'teacher' ? (
+      {user?.role === 'student' && studentGuideOpen ? (
+        <StudentGuide onBack={closeStudentGuide} />
+      ) : view === 'admin' && user?.role === 'admin' ? (
+        <AdminDashboard onOpenCourse={openCourseById} />
+      ) : view === 'teacher-activation' &&
+        user &&
+        user.role !== 'admin' ? (
+        <TeacherActivation
+          onBack={() => {
+            setView('home')
+            navigate('home')
+            window.scrollTo(0, 0)
+          }}
+          onActivated={handleTeacherActivated}
+        />
+      ) : assignmentPage &&
+        selectedCourse &&
+        canManageSelectedCourse &&
+        !permissionLoading ? (
         <AssignmentForm
           course={selectedCourse}
           assignment={selectedAssignment}
           assignments={assignments}
+          roleLabel={user?.role === 'admin' ? 'ADMIN' : 'TEACHER'}
           onBack={backToCourse}
           onSaved={() => {
             setAssignmentRefresh((current) => current + 1)
@@ -457,8 +661,9 @@ function App() {
           user={user}
           course={selectedCourse}
           assignments={assignments}
-          loading={assignmentLoading}
+          loading={assignmentLoading || permissionLoading}
           error={assignmentError}
+          canManageCourse={canManageSelectedCourse}
           onBack={backToCourses}
           onAssignmentCreated={() => {
             setAssignmentRefresh((current) => current + 1)
@@ -482,6 +687,18 @@ function App() {
           error={authError}
           onGoogleLogin={loginWithGoogle}
         />
+      )}
+
+      {user?.role === 'student' && !studentGuideOpen && (
+        <button
+          type="button"
+          className="student-guide-floating-button"
+          onClick={openStudentGuide}
+          aria-label="เปิดคู่มือการใช้งาน"
+        >
+          <span aria-hidden="true">?</span>
+          <span>User Guide</span>
+        </button>
       )}
     </div>
   )

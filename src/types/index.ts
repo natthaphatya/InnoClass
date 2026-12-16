@@ -1,4 +1,5 @@
-export type Role = 'student' | 'teacher'
+
+export type Role = 'student' | 'teacher' | 'admin'
 
 export type AuthUser = {
   id: string
@@ -35,4 +36,9 @@ export type AssignmentNotification = {
   due_at: string
 }
 
-export type View = 'home' | 'login' | 'course'
+export type View =
+  | 'home'
+  | 'login'
+  | 'course'
+  | 'admin'
+  | 'teacher-activation'

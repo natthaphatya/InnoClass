@@ -1,5 +1,7 @@
+
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import ExcelManager from '../components/ExcelManager'
 import type { AuthUser, Course, Assignment } from '../types'
 
 type CourseStudent = {
@@ -21,6 +23,7 @@ type CourseDetailProps = {
   assignments: Assignment[]
   loading: boolean
   error: string
+  canManageCourse: boolean
   onBack: () => void
   onAssignmentCreated: () => void
   onCreateAssignment: () => void
@@ -130,7 +133,9 @@ function ConfirmModal({
         style={{
           width: '100%',
           maxWidth: 440,
-          padding: 28,
+          maxHeight: 'calc(100dvh - 40px)',
+          overflowY: 'auto',
+          padding: 'clamp(18px, 5vw, 28px)',
           borderRadius: 18,
           background: 'var(--surface, #fff)',
           color: 'var(--ink, #111)',
@@ -154,7 +159,11 @@ function ConfirmModal({
 
         <div
           className="assignment-form-actions"
-          style={{ justifyContent: 'flex-end', marginTop: 24 }}
+          style={{
+            justifyContent: 'flex-end',
+            marginTop: 24,
+            flexWrap: 'wrap',
+          }}
         >
           <button
             className="assignment-cancel-btn"
@@ -185,13 +194,18 @@ function CourseDetail({
   assignments,
   loading,
   error,
+  canManageCourse,
   onBack,
   onAssignmentCreated,
   onCreateAssignment,
   onEditAssignment,
 }: CourseDetailProps) {
+  const isAdmin = user?.role === 'admin'
   const isTeacher = user?.role === 'teacher'
   const isStudent = user?.role === 'student'
+
+  const canManageEnrollment =
+    isAdmin || (isTeacher && canManageCourse)
 
   const orderedAssignments = [...assignments].sort(
     (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
@@ -209,6 +223,7 @@ function CourseDetail({
   const [courseSettingsLoading, setCourseSettingsLoading] = useState(false)
   const [courseSettingsMessage, setCourseSettingsMessage] = useState('')
   const [courseSettingsError, setCourseSettingsError] = useState('')
+  const [confirmGenerateCode, setConfirmGenerateCode] = useState(false)
 
   // Student roster
   const [students, setStudents] = useState<CourseStudent[]>([])
@@ -252,7 +267,6 @@ function CourseDetail({
   const [clearSandboxOpen, setClearSandboxOpen] = useState(false)
   const [sandboxLoadedKey, setSandboxLoadedKey] = useState<string | null>(null)
 
-  // แยกข้อมูลคะแนนทดลองตามผู้ใช้และรายวิชา
   const sandboxStorageKey =
     isStudent && user
       ? `innoclass:sandbox:${user.id}:${course.id}`
@@ -276,11 +290,7 @@ function CourseDetail({
       if (saved) {
         const parsed: unknown = JSON.parse(saved)
 
-        if (
-          parsed &&
-          typeof parsed === 'object' &&
-          !Array.isArray(parsed)
-        ) {
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           const validScores: Record<string, string> = {}
 
           Object.entries(parsed).forEach(([key, value]) => {
@@ -341,8 +351,9 @@ function CourseDetail({
     let mounted = true
 
     async function loadStudents() {
-      if (!user || !isTeacher) {
+      if (!user || !canManageCourse) {
         setStudents([])
+        setStudentsLoading(false)
         return
       }
 
@@ -370,7 +381,7 @@ function CourseDetail({
     return () => {
       mounted = false
     }
-  }, [course.id, user?.id, user?.role])
+  }, [course.id, user?.id, user?.role, canManageCourse])
 
   // Load scores
   useEffect(() => {
@@ -429,7 +440,7 @@ function CourseDetail({
     return () => {
       mounted = false
     }
-  }, [course.id, user?.id, user?.role, assignments])
+  }, [course.id, user?.id, user?.role, assignments, canManageCourse])
 
   useEffect(() => {
     if (publishedAssignments.length === 0) {
@@ -448,7 +459,7 @@ function CourseDetail({
 
   // Remove student
   async function handleRemoveStudent() {
-    if (!studentToRemove) return
+    if (!canManageCourse || !studentToRemove) return
 
     const student = studentToRemove
 
@@ -481,7 +492,7 @@ function CourseDetail({
 
   // Save score
   async function handleSaveScore(student: CourseStudent) {
-    if (!selectedScoreAssignmentId) return
+    if (!canManageCourse || !selectedScoreAssignmentId) return
 
     const key = `${selectedScoreAssignmentId}_${student.student_id}`
     const value = scoreDrafts[key]
@@ -565,7 +576,7 @@ function CourseDetail({
 
   // Clear score
   async function handleClearScore() {
-    if (!scoreToClear) return
+    if (!canManageCourse || !scoreToClear) return
 
     const { student, record } = scoreToClear
 
@@ -608,7 +619,7 @@ function CourseDetail({
     assignment: Assignment,
     direction: 'up' | 'down'
   ) {
-    if (movingId !== null) return
+    if (!canManageCourse || movingId !== null) return
 
     const currentIndex = orderedAssignments.findIndex(
       (item) => item.id === assignment.id
@@ -678,7 +689,7 @@ function CourseDetail({
 
   // Toggle publish
   async function confirmTogglePublish() {
-    if (!publishTarget) return
+    if (!canManageCourse || !publishTarget) return
 
     const assignment = publishTarget
     const nextStatus = !assignment.published
@@ -712,7 +723,7 @@ function CourseDetail({
 
   // Delete assignment
   async function confirmDeleteAssignment() {
-    if (!assignmentToDelete) return
+    if (!canManageCourse || !assignmentToDelete) return
 
     const assignment = assignmentToDelete
 
@@ -761,13 +772,7 @@ function CourseDetail({
 
   // Course settings
   async function handleGenerateJoinCode() {
-    if (!user || !isTeacher) return
-
-    const confirmed = window.confirm(
-      'ต้องการสร้างรหัสเข้าร่วมใหม่หรือไม่?'
-    )
-
-    if (!confirmed) return
+    if (!user || !canManageEnrollment) return
 
     setCourseSettingsLoading(true)
     setCourseSettingsError('')
@@ -779,7 +784,6 @@ function CourseDetail({
       .from('courses')
       .update({ join_code: newCode })
       .eq('id', course.id)
-      .eq('teacher_id', user.id)
 
     setCourseSettingsLoading(false)
 
@@ -790,10 +794,11 @@ function CourseDetail({
 
     setJoinCode(newCode)
     setCourseSettingsMessage('สร้างรหัสเข้าร่วมเรียบร้อยแล้ว')
+    setConfirmGenerateCode(false)
   }
 
   async function handleToggleEnrollment() {
-    if (!user || !isTeacher) return
+    if (!user || !canManageEnrollment) return
 
     const nextStatus = !enrollmentOpen
 
@@ -805,7 +810,6 @@ function CourseDetail({
       .from('courses')
       .update({ enrollment_open: nextStatus })
       .eq('id', course.id)
-      .eq('teacher_id', user.id)
 
     setCourseSettingsLoading(false)
 
@@ -921,7 +925,7 @@ function CourseDetail({
         </div>
 
         <div className="role-label">
-          {isTeacher ? 'TEACHER' : 'STUDENT'}
+          {isAdmin ? 'ADMIN' : canManageCourse ? 'TEACHER' : 'STUDENT'}
         </div>
       </section>
 
@@ -1206,7 +1210,7 @@ function CourseDetail({
       )}
 
       {/* Course Enrollment */}
-      {isTeacher && (
+      {canManageEnrollment && (
         <section className="panel" style={{ marginTop: 24 }}>
           <div className="head">
             <div>
@@ -1244,7 +1248,7 @@ function CourseDetail({
             <button
               className="btn"
               type="button"
-              onClick={() => void handleGenerateJoinCode()}
+              onClick={() => setConfirmGenerateCode(true)}
               disabled={courseSettingsLoading}
             >
               {courseSettingsLoading
@@ -1279,7 +1283,7 @@ function CourseDetail({
       )}
 
       {/* Student Roster */}
-      {isTeacher && (
+      {canManageCourse && (
         <section className="panel" style={{ marginTop: 24 }}>
           <div className="head">
             <div>
@@ -1349,8 +1353,19 @@ function CourseDetail({
         </section>
       )}
 
+      {/* Excel Import / Export */}
+      {canManageCourse && (
+        <ExcelManager
+          course={course}
+          students={students}
+          assignments={assignments}
+          scores={scores}
+          onImportComplete={onAssignmentCreated}
+        />
+      )}
+
       {/* Score Management */}
-      {isTeacher && (
+      {canManageCourse && (
         <section className="panel" style={{ marginTop: 24 }}>
           <div className="head">
             <div>
@@ -1568,7 +1583,7 @@ function CourseDetail({
               {assignments.length} assignments
             </span>
 
-            {isTeacher && (
+            {canManageCourse && (
               <button
                 className="btn"
                 type="button"
@@ -1614,7 +1629,7 @@ function CourseDetail({
           <div className="empty-state">
             <h3>ยังไม่มีงานในรายวิชานี้</h3>
             <p>
-              {isTeacher
+              {canManageCourse
                 ? 'กดสร้างงานใหม่เพื่อเพิ่มงานในรายวิชา'
                 : 'ยังไม่มีงานที่เผยแพร่ในรายวิชานี้'}
             </p>
@@ -1650,7 +1665,7 @@ function CourseDetail({
                 </div>
 
                 <div className="assignment-actions">
-                  {isTeacher && (
+                  {canManageCourse && (
                     <>
                       <button
                         className="assignment-edit-btn"
@@ -1692,7 +1707,7 @@ function CourseDetail({
                     {assignment.published ? 'Published' : 'Draft'}
                   </span>
 
-                  {isTeacher && (
+                  {canManageCourse && (
                     <>
                       <button
                         className="btn"
@@ -1747,6 +1762,19 @@ function CourseDetail({
           </div>
         )}
       </section>
+
+      {/* Generate Join Code Modal */}
+      {confirmGenerateCode && (
+        <ConfirmModal
+          eyebrow="Generate Join Code"
+          title="สร้างรหัสเข้าร่วมใหม่?"
+          description="รหัสเดิมจะถูกแทนที่ด้วยรหัสใหม่ นักศึกษาที่ต้องการเข้าร่วมรายวิชาจะต้องใช้รหัสใหม่"
+          confirmText="ยืนยันสร้างรหัส"
+          loading={courseSettingsLoading}
+          onCancel={() => setConfirmGenerateCode(false)}
+          onConfirm={() => void handleGenerateJoinCode()}
+        />
+      )}
 
       {/* Remove Student Modal */}
       {studentToRemove && (

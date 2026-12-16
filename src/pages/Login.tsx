@@ -21,6 +21,11 @@ function Login({
           Welcome back. Sign in with your Google account.
         </p>
 
+        <p className="sub">
+          New accounts start as Student. Teachers can activate
+          their role using an invitation code after signing in.
+        </p>
+
         {error && (
           <div className="alert" role="alert">
             {error}

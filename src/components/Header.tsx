@@ -11,6 +11,8 @@ type HeaderProps = {
   onNotificationClick: (notification: AssignmentNotification) => void
   onToggleTheme: () => void
   onMyCourses: () => void
+  onAdminClick: () => void
+  onActivateTeacher: () => void
   onLogout: () => void
   onLogoClick: () => void
 }
@@ -35,10 +37,19 @@ function Header({
   onNotificationClick,
   onToggleTheme,
   onMyCourses,
+  onAdminClick,
+  onActivateTeacher,
   onLogout,
   onLogoClick,
 }: HeaderProps) {
   const unreadCount = unreadNotificationIds.length
+
+  const roleLabel =
+    user?.role === 'admin'
+      ? 'Administrator'
+      : user?.role === 'teacher'
+        ? 'Teacher'
+        : 'Student'
 
   return (
     <header className="top">
@@ -88,9 +99,7 @@ function Header({
           <div className="notification-menu">
             <div className="notification-heading">
               <strong>การแจ้งเตือน</strong>
-              <span>
-                {notifications.length} รายการ
-              </span>
+              <span>{notifications.length} รายการ</span>
             </div>
 
             {notificationLoading ? (
@@ -143,9 +152,23 @@ function Header({
         </details>
       )}
 
-      <button className="btn" type="button" onClick={onMyCourses}>
-        My Courses
-      </button>
+      {user?.role === 'admin' ? (
+        <button
+          className="btn"
+          type="button"
+          onClick={onAdminClick}
+        >
+          Admin Dashboard
+        </button>
+      ) : user ? (
+        <button
+          className="btn"
+          type="button"
+          onClick={onMyCourses}
+        >
+          My Courses
+        </button>
+      ) : null}
 
       {user ? (
         <div className="menu-wrap">
@@ -171,10 +194,24 @@ function Header({
               <div className="who">
                 <b>{user.name}</b>
                 <small>{user.email}</small>
-                <small>
-                  {user.role === 'teacher' ? 'Teacher' : 'Student'}
-                </small>
+                <small>{roleLabel}</small>
               </div>
+
+              {user.role === 'student' && (
+                <button
+                  className="btn w"
+                  type="button"
+                  onClick={() => {
+                    document
+                      .querySelector('.profile-details')
+                      ?.removeAttribute('open')
+
+                    onActivateTeacher()
+                  }}
+                >
+                  Activate Teacher Account
+                </button>
+              )}
 
               <button
                 className="btn w"

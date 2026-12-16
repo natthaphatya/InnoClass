@@ -10,6 +10,10 @@ function useCourses(user: AuthUser | null) {
   const [refreshKey, setRefreshKey] = useState(0)
 
   async function joinCourse(joinCode: string) {
+    if (!user || user.role !== 'student') {
+      return { error: 'เฉพาะนักศึกษาเท่านั้นที่เข้าร่วมรายวิชาได้' }
+    }
+
     const code = joinCode.trim().toUpperCase()
 
     if (!code) {
@@ -20,12 +24,9 @@ function useCourses(user: AuthUser | null) {
       p_join_code: code,
     })
 
-    if (error) {
-      return { error: error.message }
-    }
+    if (error) return { error: error.message }
 
     setRefreshKey((current) => current + 1)
-
     return { error: null }
   }
 
@@ -48,7 +49,8 @@ function useCourses(user: AuthUser | null) {
       setError('')
 
       try {
-        if (user.role === 'teacher') {
+        // Admin: โหลดรายวิชาทั้งหมด
+        if (user.role === 'admin') {
           const { data, error } = await supabase
             .from('courses')
             .select(`
@@ -57,60 +59,95 @@ function useCourses(user: AuthUser | null) {
               description,
               teacher_id,
               join_code,
-              enrollment_open
+              enrollment_open,
+              is_archived
+            `)
+            .order('created_at', { ascending: false })
+
+          if (error) throw error
+          if (mounted) setCourses((data ?? []) as Course[])
+        }
+
+        // Teacher: รายวิชาที่เป็นเจ้าของและได้รับมอบหมาย
+        else if (user.role === 'teacher') {
+          const { data: owned, error: ownedError } = await supabase
+            .from('courses')
+            .select(`
+              id,
+              name,
+              description,
+              teacher_id,
+              join_code,
+              enrollment_open,
+              is_archived
             `)
             .eq('teacher_id', user.id)
-            .order('created_at', { ascending: true })
 
-          if (!mounted) return
+          if (ownedError) throw ownedError
 
-          if (error) {
-            setError(error.message)
-            setCourses([])
-          } else {
-            setCourses((data ?? []) as Course[])
-          }
-        } else {
+          const { data: assigned, error: assignedError } = await supabase
+            .from('course_teachers')
+            .select(`
+              courses (
+                id,
+                name,
+                description,
+                teacher_id,
+                join_code,
+                enrollment_open,
+                is_archived
+              )
+            `)
+            .eq('teacher_id', user.id)
+
+          if (assignedError) throw assignedError
+
+          const assignedCourses = (assigned ?? [])
+            .map((item) => item.courses)
+            .filter(Boolean)
+            .flat() as Course[]
+
+          const allCourses = [...(owned ?? []), ...assignedCourses]
+
+          const uniqueCourses = Array.from(
+            new Map(allCourses.map((course) => [course.id, course])).values()
+          )
+
+          if (mounted) setCourses(uniqueCourses as Course[])
+        }
+
+        // Student: รายวิชาที่ลงทะเบียน
+        else {
           const { data: enrollments, error: enrollmentError } =
             await supabase
               .from('enrollments')
               .select('course_id')
               .eq('student_id', user.id)
 
-          if (!mounted) return
+          if (enrollmentError) throw enrollmentError
 
-          if (enrollmentError) {
-            setError(enrollmentError.message)
-            setCourses([])
+          const courseIds = (enrollments ?? []).map(
+            (item) => item.course_id
+          )
+
+          if (courseIds.length === 0) {
+            if (mounted) setCourses([])
           } else {
-            const courseIds = (enrollments ?? []).map(
-              (item) => item.course_id
-            )
+            const { data, error } = await supabase
+              .from('courses')
+              .select(`
+                id,
+                name,
+                description,
+                teacher_id,
+                join_code,
+                enrollment_open,
+                is_archived
+              `)
+              .in('id', courseIds)
 
-            if (courseIds.length === 0) {
-              setCourses([])
-            } else {
-              const { data, error } = await supabase
-                .from('courses')
-                .select(`
-                  id,
-                  name,
-                  description,
-                  teacher_id,
-                  join_code,
-                  enrollment_open
-                `)
-                .in('id', courseIds)
-
-              if (!mounted) return
-
-              if (error) {
-                setError(error.message)
-                setCourses([])
-              } else {
-                setCourses((data ?? []) as Course[])
-              }
-            }
+            if (error) throw error
+            if (mounted) setCourses((data ?? []) as Course[])
           }
         }
       } catch (err) {
@@ -124,9 +161,7 @@ function useCourses(user: AuthUser | null) {
         setCourses([])
       }
 
-      if (mounted) {
-        setLoading(false)
-      }
+      if (mounted) setLoading(false)
     }
 
     void loadCourses()
