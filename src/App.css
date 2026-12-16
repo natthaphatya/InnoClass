@@ -4106,3 +4106,84 @@ main {
 .student-guide-faq-icon::after {
   content: none !important;
 }
+/* Fix profile dropdown on mobile */
+@media (max-width: 600px) {
+  .menu-wrap {
+    position: relative;
+  }
+
+  .profile-details {
+    position: relative;
+  }
+
+  .profile-details .menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    left: auto;
+    width: min(280px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    z-index: 1000;
+  }
+
+  .profile-details .who {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-details .who small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-details .btn.w {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* Fix profile dropdown on mobile - v2 */
+@media (max-width: 600px) {
+  .top {
+    position: sticky;
+    z-index: 100;
+    overflow: visible !important;
+  }
+
+  .menu-wrap {
+    position: static !important;
+    flex-shrink: 0;
+  }
+
+  .profile-details {
+    position: relative !important;
+  }
+
+  .profile-details[open] {
+    z-index: 1001;
+  }
+
+  .profile-details .menu {
+    position: fixed !important;
+    top: 68px;
+    right: 12px !important;
+    left: auto !important;
+    width: min(280px, calc(100vw - 24px)) !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px);
+    z-index: 1002 !important;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+  }
+
+  .profile-details .who {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-details .who small {
+    overflow-wrap: anywhere;
+  }
+}
